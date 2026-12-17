@@ -33,6 +33,10 @@ O APK sai em `app/build/outputs/apk/debug/`.
 - Assinatura de release com keystore, guardada nos Secrets.
 - Substituir o `TelaChat` por um fluxo que chame o agente.
 
+## Token do GitHub
+
+Em **Config** (canto superior direito do chat), cole o token de acesso ao repositório do agente. Ele é guardado em armazenamento criptografado do aparelho (`EncryptedSharedPreferences`), nunca no código. A tela mostra só o início e o fim do valor.
+
 ## Segurança
 
 Nenhum token ou chave fica no repositório. Ações de risco pedem aprovação pelo modal, conforme a política do repositório do agente.
