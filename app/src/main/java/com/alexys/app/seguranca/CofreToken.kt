@@ -2,16 +2,16 @@ package com.alexys.app.seguranca
 
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import androidx.security.crypto.MasterKeys
 
 // Guarda o token do GitHub no armazenamento criptografado do aparelho.
 // O token nunca vai para o código, para o repositório ou para logs.
 class CofreToken(contexto: Context) {
 
     private val prefs = EncryptedSharedPreferences.create(
-        contexto,
         "cofre_alexys",
-        MasterKey.Builder(contexto).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+        MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
+        contexto,
         EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
     )
