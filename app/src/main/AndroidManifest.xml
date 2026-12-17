@@ -7,6 +7,9 @@
     <application
         android:label="Alexys"
         android:supportsRtl="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:theme="@style/Theme.Alexys">
         <activity
             android:name=".MainActivity"
