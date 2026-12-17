@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alexys.app.atualizacao.VerificadorAtualizacao
+import com.alexys.app.ui.atualizacao.BannerAtualizacao
 import com.alexys.app.ui.tema.Espacos
 import com.alexys.app.ui.tema.LocalCores
 
@@ -66,6 +67,8 @@ fun TelaChat(verificador: VerificadorAtualizacao, onAbrirConfiguracoes: () -> Un
                 modifier = Modifier.clickable(onClick = onAbrirConfiguracoes).padding(Espacos.pequeno),
             )
         }
+
+        BannerAtualizacao(verificador = verificador)
 
         LazyColumn(
             modifier = Modifier
