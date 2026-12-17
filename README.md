@@ -37,6 +37,10 @@ O APK sai em `app/build/outputs/apk/debug/`.
 
 Em **Config** (canto superior direito do chat), cole o token de acesso ao repositório do agente. Ele é guardado em armazenamento criptografado do aparelho (`EncryptedSharedPreferences`), nunca no código. A tela mostra só o início e o fim do valor.
 
+## Aviso de atualização
+
+Ao abrir, o app consulta a última release pública do repositório. Se a versão for diferente da instalada, aparece um aviso no topo do chat com o botão **Baixar**, que abre o APK no navegador. Nada é instalado sozinho. Para publicar uma versão nova, aumente `versionName` e `versionCode` em `app/build.gradle.kts` e `version.json`, e rode o workflow **release**.
+
 ## Segurança
 
 Nenhum token ou chave fica no repositório. Ações de risco pedem aprovação pelo modal, conforme a política do repositório do agente.
