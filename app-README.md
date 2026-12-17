@@ -1,0 +1,38 @@
+# Alexys App
+
+Aplicativo Android (Kotlin + Jetpack Compose, sem Material 3) do agente pessoal.
+
+## Estrutura
+
+- `app/src/main/java/com/alexys/app/`
+  - `MainActivity.kt`: ponto de entrada.
+  - `ui/tema/`: paleta escura própria e espaçamentos.
+  - `ui/chat/`: tela de chat (bolhas e barra de entrada).
+  - `atualizacao/`: consulta a última release no GitHub e avisa quando há versão nova.
+- `app/src/main/res/font/`: fontes (Inter, licença OFL).
+- `.github/workflows/build-apk.yml`: compila o APK de debug a cada push na `main`.
+- `.github/workflows/release.yml`: publica uma release com o APK (acionado manualmente).
+- `version.json`: versão atual, usada na release.
+
+## Como compilar
+
+Requisitos: JDK 17 e Android SDK (ou Android Studio).
+
+Na primeira vez, gere o wrapper do Gradle com o Android Studio ou com `gradle wrapper --gradle-version 8.7`. Depois:
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+O APK sai em `app/build/outputs/apk/debug/`.
+
+## Pendências
+
+- Integração com o repositório do agente (envio de pedidos via API do GitHub). O token fica nas preferências criptografadas do aparelho, digitado pelo usuário, nunca no código.
+- Roteamento local/delegar (ligar `src/roteador` do repositório do agente).
+- Assinatura de release com keystore, guardada nos Secrets.
+- Substituir o `TelaChat` por um fluxo que chame o agente.
+
+## Segurança
+
+Nenhum token ou chave fica no repositório. Ações de risco pedem aprovação pelo modal, conforme a política do repositório do agente.
