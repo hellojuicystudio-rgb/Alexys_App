@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 e anteriores: mesma exclusão do cofre de token. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="cofre_alexys.xml" />
+</full-backup-content>

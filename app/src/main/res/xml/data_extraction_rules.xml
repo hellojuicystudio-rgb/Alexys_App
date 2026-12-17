@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: impede que o cofre criptografado saia do aparelho.
+     A chave mestra fica no Keystore e não é transferida, então o arquivo restaurado não abriria. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="cofre_alexys.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="cofre_alexys.xml" />
+    </device-transfer>
+</data-extraction-rules>
