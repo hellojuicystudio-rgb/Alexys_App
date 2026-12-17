@@ -40,7 +40,7 @@ import com.alexys.app.ui.tema.LocalCores
 data class Mensagem(val texto: String, val doUsuario: Boolean)
 
 @Composable
-fun TelaChat(verificador: VerificadorAtualizacao) {
+fun TelaChat(verificador: VerificadorAtualizacao, onAbrirConfiguracoes: () -> Unit) {
     val cores = LocalCores.current
     val mensagens = remember { mutableStateListOf<Mensagem>() }
     var rascunho by remember { mutableStateOf("") }
@@ -51,11 +51,21 @@ fun TelaChat(verificador: VerificadorAtualizacao) {
             .background(cores.fundo)
             .safeDrawingPadding(),
     ) {
-        BasicText(
-            text = "Alexys",
-            style = TextStyle(color = cores.texto, fontSize = 17.sp, fontWeight = FontWeight.Medium),
+        Row(
             modifier = Modifier.fillMaxWidth().padding(Espacos.medio),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text = "Alexys",
+                style = TextStyle(color = cores.texto, fontSize = 17.sp, fontWeight = FontWeight.Medium),
+                modifier = Modifier.weight(1f),
+            )
+            BasicText(
+                text = "Config",
+                style = TextStyle(color = cores.textoSecundario, fontSize = 14.sp),
+                modifier = Modifier.clickable(onClick = onAbrirConfiguracoes).padding(Espacos.pequeno),
+            )
+        }
 
         LazyColumn(
             modifier = Modifier
