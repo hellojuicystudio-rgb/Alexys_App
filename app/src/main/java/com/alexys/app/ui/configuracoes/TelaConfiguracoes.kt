@@ -1,5 +1,6 @@
 package com.alexys.app.ui.configuracoes
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +23,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -33,9 +36,14 @@ import com.alexys.app.seguranca.CofreToken
 import com.alexys.app.ui.tema.Espacos
 import com.alexys.app.ui.tema.LocalCores
 
+// Configurar agente: nome, ferramentas (com o nível de acesso de cada uma) e o token.
 @Composable
 fun TelaConfiguracoes(cofre: CofreToken, onVoltar: () -> Unit) {
     val cores = LocalCores.current
+    val contexto = LocalContext.current
+    val preferencias = remember { contexto.getSharedPreferences("preferencias", Context.MODE_PRIVATE) }
+
+    var nomeAgente by remember { mutableStateOf(preferencias.getString("nome_agente", "Alexys") ?: "Alexys") }
     var novoToken by remember { mutableStateOf("") }
     var mascara by remember { mutableStateOf(cofre.mascarar()) }
     var mensagem by remember { mutableStateOf<String?>(null) }
@@ -48,62 +56,49 @@ fun TelaConfiguracoes(cofre: CofreToken, onVoltar: () -> Unit) {
             .padding(Espacos.medio),
         verticalArrangement = Arrangement.spacedBy(Espacos.medio),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             BasicText(
                 text = "Voltar",
                 style = TextStyle(color = cores.textoSecundario, fontSize = 15.sp),
                 modifier = Modifier.clickable(onClick = onVoltar).padding(Espacos.pequeno),
             )
             BasicText(
-                text = "Configurações",
+                text = "Configurar agente",
                 style = TextStyle(color = cores.texto, fontSize = 17.sp, fontWeight = FontWeight.Medium),
                 modifier = Modifier.padding(start = Espacos.medio),
             )
         }
 
-        BasicText(
-            text = "Token do GitHub",
-            style = TextStyle(color = cores.texto, fontSize = 15.sp, fontWeight = FontWeight.Medium),
+        Rotulo("NOME")
+        Campo(
+            valor = nomeAgente,
+            onValorMudou = { nomeAgente = it },
+            dica = "Nome do agente",
+            senha = false,
         )
-        BasicText(
-            text = "Token atual: ${mascara ?: "nenhum"}",
-            style = TextStyle(color = cores.textoSecundario, fontSize = 13.sp),
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(cores.superficie, RoundedCornerShape(Espacos.raioCampo))
-                .border(1.dp, cores.borda, RoundedCornerShape(Espacos.raioCampo))
-                .padding(horizontal = Espacos.medio, vertical = Espacos.pequeno),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicTextField(
-                value = novoToken,
-                onValueChange = { novoToken = it },
-                textStyle = TextStyle(color = cores.texto, fontSize = 14.sp),
-                cursorBrush = SolidColor(cores.texto),
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                singleLine = true,
-                modifier = Modifier.weight(1f).padding(vertical = Espacos.pequeno),
-                decorationBox = { interno ->
-                    if (novoToken.isEmpty()) {
-                        BasicText(
-                            text = "Cole o token aqui",
-                            style = TextStyle(color = cores.textoSecundario, fontSize = 14.sp),
-                        )
-                    }
-                    interno()
-                },
-            )
+        Botao("Salvar nome", cores.destaque, cores.textoSobreDestaque) {
+            preferencias.edit().putString("nome_agente", nomeAgente.trim().ifEmpty { "Alexys" }).apply()
+            mensagem = "Nome salvo."
         }
 
+        Rotulo("FERRAMENTAS")
+        Ferramenta("GitHub · executar tarefas", "Alexys_Agent", "Permitido, com aprovação")
+        Ferramenta("Memória", "Alexys_Memoria", "Somente leitura")
+        Ferramenta("App", "Alexys_App", "Somente leitura")
+
+        Rotulo("TOKEN DO GITHUB")
+        BasicText(
+            text = "Atual: ${mascara ?: "nenhum"}",
+            style = TextStyle(color = cores.textoSecundario, fontSize = 13.sp),
+        )
+        Campo(
+            valor = novoToken,
+            onValorMudou = { novoToken = it },
+            dica = "Cole o token aqui",
+            senha = true,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(Espacos.pequeno)) {
-            Botao("Salvar", cores.destaque, cores.textoSobreDestaque) {
+            Botao("Salvar token", cores.superficieAlta, cores.texto) {
                 if (novoToken.isBlank()) {
                     mensagem = "Cole um token antes de salvar."
                 } else {
@@ -113,7 +108,7 @@ fun TelaConfiguracoes(cofre: CofreToken, onVoltar: () -> Unit) {
                     mensagem = "Token salvo no aparelho."
                 }
             }
-            Botao("Apagar", cores.superficieAlta, cores.texto) {
+            Botao("Apagar", cores.superficieAlta, cores.erro) {
                 cofre.apagar()
                 mascara = null
                 mensagem = "Token removido."
@@ -121,21 +116,70 @@ fun TelaConfiguracoes(cofre: CofreToken, onVoltar: () -> Unit) {
         }
 
         mensagem?.let {
-            BasicText(
-                text = it,
-                style = TextStyle(color = cores.textoSecundario, fontSize = 13.sp),
-            )
+            BasicText(text = it, style = TextStyle(color = cores.textoSecundario, fontSize = 13.sp))
         }
 
         BasicText(
-            text = "O token fica só neste aparelho. Use um token com validade curta e acesso apenas ao repositório do agente.",
+            text = "O token fica só neste aparelho. Use validade curta e acesso apenas ao repositório do agente.",
             style = TextStyle(color = cores.textoSecundario, fontSize = 12.sp),
         )
     }
 }
 
 @Composable
-private fun Botao(texto: String, fundo: androidx.compose.ui.graphics.Color, cor: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+private fun Rotulo(texto: String) {
+    val cores = LocalCores.current
+    BasicText(text = texto, style = TextStyle(color = cores.textoSecundario, fontSize = 12.sp, fontWeight = FontWeight.Medium))
+}
+
+@Composable
+private fun Ferramenta(nome: String, repositorio: String, acesso: String) {
+    val cores = LocalCores.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(cores.superficie, RoundedCornerShape(Espacos.raioBolha))
+            .border(1.dp, cores.borda, RoundedCornerShape(Espacos.raioBolha))
+            .padding(Espacos.medio),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        BasicText(text = nome, style = TextStyle(color = cores.texto, fontSize = 15.sp, fontWeight = FontWeight.Medium))
+        BasicText(text = "$repositorio · $acesso", style = TextStyle(color = cores.textoSecundario, fontSize = 13.sp))
+    }
+}
+
+@Composable
+private fun Campo(valor: String, onValorMudou: (String) -> Unit, dica: String, senha: Boolean) {
+    val cores = LocalCores.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(cores.superficie, RoundedCornerShape(Espacos.raioCampo))
+            .border(1.dp, cores.borda, RoundedCornerShape(Espacos.raioCampo))
+            .padding(horizontal = Espacos.medio, vertical = Espacos.pequeno),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = valor,
+            onValueChange = onValorMudou,
+            textStyle = TextStyle(color = cores.texto, fontSize = 14.sp),
+            cursorBrush = SolidColor(cores.texto),
+            visualTransformation = if (senha) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = if (senha) KeyboardType.Password else KeyboardType.Text),
+            singleLine = true,
+            modifier = Modifier.weight(1f).padding(vertical = Espacos.pequeno),
+            decorationBox = { interno ->
+                if (valor.isEmpty()) {
+                    BasicText(text = dica, style = TextStyle(color = cores.textoSecundario, fontSize = 14.sp))
+                }
+                interno()
+            },
+        )
+    }
+}
+
+@Composable
+private fun Botao(texto: String, fundo: Color, cor: Color, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .height(40.dp)
@@ -144,9 +188,6 @@ private fun Botao(texto: String, fundo: androidx.compose.ui.graphics.Color, cor:
             .padding(horizontal = Espacos.medio),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BasicText(
-            text = texto,
-            style = TextStyle(color = cor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-        )
+        BasicText(text = texto, style = TextStyle(color = cor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
     }
 }
