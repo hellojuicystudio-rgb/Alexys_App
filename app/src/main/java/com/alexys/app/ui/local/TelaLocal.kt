@@ -58,6 +58,29 @@ fun TelaLocal(onVoltar: () -> Unit) {
     var fatos by remember { mutableStateOf(memoria.listar()) }
     var novoFato by remember { mutableStateOf("") }
 
+    fun buscarEBaixar() {
+        escopo.launch {
+            baixando = true
+            progresso = 0
+            mensagemModelo = null
+            val erro: String? = withContext(Dispatchers.IO) {
+                try {
+                    val candidato = modelo.buscarCandidato()
+                        ?: return@withContext "não encontrei um modelo leve compatível agora"
+                    modelo.salvarUrl(modelo.urlDe(candidato))
+                    modelo.baixar { p -> handler.post { progresso = p } }
+                    null
+                } catch (e: Exception) {
+                    e.message ?: "falha na busca"
+                }
+            }
+            baixando = false
+            linkModelo = modelo.url()
+            instalado = modelo.instalado()
+            mensagemModelo = if (erro == null) "Modelo baixado automaticamente." else "Não deu certo: $erro"
+        }
+    }
+
     fun baixarModelo() {
         escopo.launch {
             baixando = true
@@ -115,7 +138,8 @@ fun TelaLocal(onVoltar: () -> Unit) {
                 mensagemModelo = "Link salvo."
             }
             if (!baixando) {
-                Botao("Baixar", cores.destaque, cores.textoSobreDestaque) { baixarModelo() }
+                Botao("Buscar e baixar", cores.destaque, cores.textoSobreDestaque) { buscarEBaixar() }
+                Botao("Baixar pelo link", cores.superficieAlta, cores.texto) { baixarModelo() }
             }
             if (instalado) {
                 Botao("Remover", cores.superficieAlta, cores.erro) {

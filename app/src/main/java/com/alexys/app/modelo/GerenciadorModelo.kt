@@ -1,11 +1,16 @@
 package com.alexys.app.modelo
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-// Baixa o modelo local a partir de um link direto (https) escolhido pelo usuário.
+// Um arquivo de modelo escolhido na busca automática.
+data class Candidato(val repo: String, val arquivo: String, val bytes: Long)
+
+// Baixa o modelo local: pela busca automática (Hugging Face) ou por um link https escolhido pelo usuário.
 // O arquivo fica no armazenamento interno do app. Ainda não é carregado por um runtime.
 class GerenciadorModelo(contexto: Context) {
     private val prefs = contexto.getSharedPreferences("modelo", Context.MODE_PRIVATE)
@@ -25,6 +30,33 @@ class GerenciadorModelo(contexto: Context) {
 
     fun remover() {
         arquivo().delete()
+    }
+
+    fun urlDe(c: Candidato): String = "https://huggingface.co/${c.repo}/resolve/main/${c.arquivo}"
+
+    // Procura um modelo leve público e compatível com MediaPipe. Chamada em thread de IO.
+    // Pula modelos que exigem aceitar licença (gated) e arquivos acima do limite.
+    fun buscarCandidato(): Candidato? {
+        for (termo in listOf("gemma", "qwen")) {
+            val lista = JSONArray(
+                lerJson("https://huggingface.co/api/models?search=$termo&filter=mediapipe&sort=downloads&direction=-1&limit=15")
+            )
+            for (i in 0 until lista.length()) {
+                val repo = lista.getJSONObject(i).getString("id")
+                val detalhe = JSONObject(lerJson("https://huggingface.co/api/models/$repo?blobs=true"))
+                if (detalhe.opt("gated") != false) continue
+                val arquivos = detalhe.optJSONArray("siblings") ?: continue
+                for (j in 0 until arquivos.length()) {
+                    val a = arquivos.getJSONObject(j)
+                    val nome = a.getString("rfilename")
+                    val bytes = a.optLong("size", -1L)
+                    if (nome.endsWith(".task") && bytes in 1..LIMITE_BYTES) {
+                        return Candidato(repo, nome, bytes)
+                    }
+                }
+            }
+        }
+        return null
     }
 
     // Chamada em thread de IO. onProgresso recebe de 0 a 100 quando o servidor informa o tamanho.
@@ -58,5 +90,24 @@ class GerenciadorModelo(contexto: Context) {
         } finally {
             conexao.disconnect()
         }
+    }
+
+    private fun lerJson(endereco: String): String {
+        val conexao = URL(endereco).openConnection() as HttpURLConnection
+        conexao.connectTimeout = 15_000
+        conexao.readTimeout = 15_000
+        conexao.setRequestProperty("Accept", "application/json")
+        try {
+            if (conexao.responseCode !in 200..299) {
+                throw IllegalStateException("Hugging Face respondeu HTTP ${conexao.responseCode}")
+            }
+            return conexao.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conexao.disconnect()
+        }
+    }
+
+    private companion object {
+        const val LIMITE_BYTES = 1_300L * 1024 * 1024
     }
 }
