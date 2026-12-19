@@ -44,3 +44,10 @@ Ao abrir, o app consulta a última release pública do repositório. Se a versã
 ## Segurança
 
 Nenhum token ou chave fica no repositório. Ações de risco pedem aprovação pelo modal, conforme a política do repositório do agente.
+
+
+## Telas
+
+- **Alexys** (chat): conversa com o agente. Cada envio pede aprovação.
+- **Atividade**: linha do tempo das execuções do agente, lida da API do GitHub. Só leitura.
+- **Config → Configurar agente**: nome do agente, ferramentas e nível de acesso de cada uma, e token.
