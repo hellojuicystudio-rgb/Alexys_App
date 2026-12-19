@@ -9,7 +9,6 @@ Aplicativo Android (Kotlin + Jetpack Compose, sem Material 3) do agente pessoal.
   - `ui/tema/`: paleta escura própria e espaçamentos.
   - `ui/chat/`: tela de chat (bolhas e barra de entrada).
   - `atualizacao/`: consulta a última release no GitHub e avisa quando há versão nova.
-- `app/src/main/res/font/`: fontes (Inter, licença OFL).
 - `.github/workflows/build-apk.yml`: compila o APK de debug a cada push na `main`.
 - `.github/workflows/release.yml`: publica uma release com o APK (acionado manualmente).
 - `version.json`: versão atual, usada na release.
@@ -18,20 +17,19 @@ Aplicativo Android (Kotlin + Jetpack Compose, sem Material 3) do agente pessoal.
 
 Requisitos: JDK 17 e Android SDK (ou Android Studio).
 
-Na primeira vez, gere o wrapper do Gradle com o Android Studio ou com `gradle wrapper --gradle-version 8.7`. Depois:
+O build oficial roda no GitHub Actions (`build-apk.yml`), que usa Gradle 8.7 e JDK 17. Para compilar localmente, instale o Gradle 8.7 e rode:
 
 ```bash
-./gradlew :app:assembleDebug
+gradle :app:assembleDebug
 ```
 
 O APK sai em `app/build/outputs/apk/debug/`.
 
 ## Pendências
 
-- Integração com o repositório do agente (envio de pedidos via API do GitHub). O token fica nas preferências criptografadas do aparelho, digitado pelo usuário, nunca no código.
+- Fontes Inter (licença OFL) ainda não foram adicionadas em `app/src/main/res/font/`; o app usa a fonte padrão do sistema.
 - Roteamento local/delegar (ligar `src/roteador` do repositório do agente).
 - Assinatura de release com keystore, guardada nos Secrets.
-- Substituir o `TelaChat` por um fluxo que chame o agente.
 
 ## Token do GitHub
 
