@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,20 +24,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alexys.app.agente.ClienteAgente
+import com.alexys.app.atualizacao.VerificadorAtualizacao
 import com.alexys.app.historico.Conversa
 import com.alexys.app.historico.RepositorioConversas
 import com.alexys.app.historico.tituloDe
-import com.alexys.app.atualizacao.VerificadorAtualizacao
+import com.alexys.app.projeto.EstadoProjeto
+import com.alexys.app.projeto.Projeto
+import com.alexys.app.projeto.RepositorioProjeto
+import com.alexys.app.projeto.avancar
 import com.alexys.app.seguranca.CofreToken
 import com.alexys.app.ui.atualizacao.BannerAtualizacao
 import com.alexys.app.ui.componentes.Aviso
@@ -46,10 +52,18 @@ import com.alexys.app.ui.componentes.PontinhosCarregando
 import com.alexys.app.ui.tema.Espacos
 import com.alexys.app.ui.tema.LocalCores
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class Mensagem(val texto: String, val doUsuario: Boolean)
+
+// Frases que giram enquanto o GitHub trabalha. São só um aviso de que ainda está em andamento.
+private val frasesAndamento = listOf(
+    "Enviando ao GitHub…",
+    "Os agentes estão analisando o pedido…",
+    "Ainda trabalhando. Pode continuar usando o app.",
+)
 
 @Composable
 fun TelaChat(
@@ -63,16 +77,128 @@ fun TelaChat(
     onAbrirConfiguracoes: () -> Unit,
 ) {
     val cores = LocalCores.current
+    val contexto = LocalContext.current
     val escopo = rememberCoroutineScope()
+    val repositorioProjeto = remember { RepositorioProjeto(contexto) }
     val idConversa = remember { conversaInicial?.id ?: RepositorioConversas.novoId() }
     val mensagens = rememberSaveable(saver = mensagensSaver) {
         mutableStateListOf<Mensagem>().apply { conversaInicial?.let { addAll(it.mensagens) } }
     }
     var rascunho by rememberSaveable { mutableStateOf("") }
     var pendente by remember { mutableStateOf<String?>(null) }
-    var ocupado by remember { mutableStateOf(false) }
+    var projeto by remember { mutableStateOf(repositorioProjeto.ler()) }
+    var indiceFrase by remember { mutableStateOf(0) }
     val avisos = remember { mutableStateListOf<Aviso>() }
     var proximoAviso by remember { mutableStateOf(0L) }
+
+    val emAndamento = projeto != null
+
+    fun salvarConversa() = onConversaMudou(
+        Conversa(idConversa, tituloDe(mensagens), System.currentTimeMillis(), mensagens.toList())
+    )
+
+    fun mostrarAviso(texto: String) {
+        proximoAviso++
+        avisos.add(Aviso(proximoAviso, texto))
+    }
+
+    // Gira a frase de andamento enquanto houver projeto ativo.
+    LaunchedEffect(emAndamento) {
+        while (projeto != null) {
+            delay(4_000)
+            indiceFrase = (indiceFrase + 1) % frasesAndamento.size
+        }
+    }
+
+    // Consulta o GitHub enquanto o plano ou a execução estiver rodando.
+    LaunchedEffect(projeto?.estado, projeto?.anteriorId) {
+        val atual = projeto ?: return@LaunchedEffect
+        if (atual.estado != EstadoProjeto.PLANEJANDO && atual.estado != EstadoProjeto.EXECUTANDO) {
+            return@LaunchedEffect
+        }
+        val token = cofre.ler() ?: return@LaunchedEffect
+        while (true) {
+            delay(15_000)
+            val salvo = repositorioProjeto.ler() ?: break
+            val novo = try {
+                withContext(Dispatchers.IO) { avancar(ClienteAgente(token), salvo) }
+            } catch (_: Exception) {
+                salvo // rede instável: tenta de novo na próxima volta
+            }
+            repositorioProjeto.salvar(novo)
+            projeto = novo
+            when (novo.estado) {
+                EstadoProjeto.CONCLUIDO -> {
+                    mensagens.add(Mensagem(novo.texto.orEmpty(), doUsuario = false))
+                    salvarConversa()
+                    repositorioProjeto.apagar()
+                    projeto = null
+                    break
+                }
+                EstadoProjeto.FALHOU -> {
+                    mensagens.add(Mensagem(novo.erro.orEmpty(), doUsuario = false))
+                    repositorioProjeto.apagar()
+                    projeto = null
+                    break
+                }
+                EstadoProjeto.AGUARDANDO_APROVACAO -> break
+                else -> Unit
+            }
+        }
+    }
+
+    fun enviarPedido(texto: String) {
+        escopo.launch {
+            val token = cofre.ler()
+            if (token == null) {
+                mostrarAviso("Configure o token em Config antes de enviar.")
+                return@launch
+            }
+            val novo = try {
+                withContext(Dispatchers.IO) {
+                    val cliente = ClienteAgente(token)
+                    val anterior = cliente.ultimoId()
+                    cliente.disparar(modo = "plano", pedido = texto)
+                    Projeto(pedido = texto, estado = EstadoProjeto.PLANEJANDO, anteriorId = anterior)
+                }
+            } catch (e: Exception) {
+                mostrarAviso("Não consegui enviar: ${e.message}")
+                return@launch
+            }
+            repositorioProjeto.salvar(novo)
+            projeto = novo
+        }
+    }
+
+    fun aprovarPlano(p: Projeto) {
+        escopo.launch {
+            val token = cofre.ler()
+            if (token == null) {
+                mostrarAviso("Configure o token em Config antes de aprovar.")
+                return@launch
+            }
+            val novo = try {
+                withContext(Dispatchers.IO) {
+                    val cliente = ClienteAgente(token)
+                    val anterior = cliente.ultimoId()
+                    cliente.disparar(modo = "execucao", pedido = p.pedido, plano = p.texto.orEmpty())
+                    Projeto(pedido = p.pedido, estado = EstadoProjeto.EXECUTANDO, anteriorId = anterior)
+                }
+            } catch (e: Exception) {
+                mostrarAviso("Não consegui iniciar: ${e.message}")
+                return@launch
+            }
+            repositorioProjeto.salvar(novo)
+            projeto = novo
+        }
+    }
+
+    fun recusarPlano() {
+        repositorioProjeto.apagar()
+        projeto = null
+        mensagens.add(Mensagem("Plano recusado. Pode enviar outro pedido.", doUsuario = false))
+        salvarConversa()
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(cores.fundo)) {
         Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -114,9 +240,17 @@ fun TelaChat(
                 verticalArrangement = Arrangement.spacedBy(Espacos.pequeno),
             ) {
                 items(mensagens) { Bolha(it) }
-                if (ocupado) {
+                if (emAndamento) {
                     item { PontinhosCarregando(cor = cores.textoSecundario) }
                 }
+            }
+
+            if (emAndamento) {
+                BasicText(
+                    text = frasesAndamento[indiceFrase],
+                    style = TextStyle(color = cores.textoSecundario, fontSize = 13.sp),
+                    modifier = Modifier.padding(horizontal = Espacos.medio, vertical = Espacos.pequeno),
+                )
             }
 
             PilhaAvisos(
@@ -127,17 +261,13 @@ fun TelaChat(
             CampoEntrada(
                 valor = rascunho,
                 onValorMudou = { rascunho = it },
-                ocupado = ocupado,
+                ocupado = emAndamento,
                 onEnviar = {
                     val texto = rascunho.trim()
-                    if (texto.isNotEmpty() && !ocupado) pendente = texto
+                    if (texto.isNotEmpty() && !emAndamento) pendente = texto
                 },
             )
         }
-
-        fun salvarConversa() = onConversaMudou(
-            Conversa(idConversa, tituloDe(mensagens), System.currentTimeMillis(), mensagens.toList())
-        )
 
         pendente?.let { texto ->
             ModalAprovacao(
@@ -148,24 +278,16 @@ fun TelaChat(
                     rascunho = ""
                     mensagens.add(Mensagem(texto, doUsuario = true))
                     salvarConversa()
-                    val token = cofre.ler()
-                    if (token == null) {
-                        proximoAviso++
-                        avisos.add(Aviso(proximoAviso, "Configure o token em Config antes de enviar."))
-                    } else {
-                        ocupado = true
-                        escopo.launch {
-                            val resposta = try {
-                                withContext(Dispatchers.IO) { ClienteAgente(token).enviarEAguardar(texto) }
-                            } catch (e: Exception) {
-                                "Não consegui falar com o agente: ${e.message}"
-                            }
-                            mensagens.add(Mensagem(resposta, doUsuario = false))
-                            salvarConversa()
-                            ocupado = false
-                        }
-                    }
+                    enviarPedido(texto)
                 },
+            )
+        }
+
+        if (projeto?.estado == EstadoProjeto.AGUARDANDO_APROVACAO) {
+            ModalPlano(
+                texto = projeto?.texto.orEmpty(),
+                onAprovar = { projeto?.let { aprovarPlano(it) } },
+                onRecusar = { recusarPlano() },
             )
         }
     }

@@ -5,8 +5,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.ZipInputStream
 
-// Dispara o run-task do repositório do agente e espera a resposta publicada como artifact.
-// Roda em thread de IO. O token vem do cofre do aparelho e nunca é guardado aqui.
+// Fala com o repositório do agente pela API do GitHub. O token vem do cofre do aparelho
+// e nunca é guardado aqui.
 class ClienteAgente(
     private val token: String,
     repositorio: String = "hellojuicystudio-rgb/Alexys_Agent",
@@ -14,32 +14,24 @@ class ClienteAgente(
     private val base = "https://api.github.com/repos/$repositorio"
     private val workflow = "run-task.yml"
 
-    data class Run(val id: Long, val status: String, val conclusao: String?, val criadoEm: String, val evento: String)
+    data class Run(
+        val id: Long,
+        val status: String,
+        val conclusao: String?,
+        val criadoEm: String,
+        val evento: String,
+    )
 
-    fun enviarEAguardar(pedido: String): String {
-        val anterior = buscarRuns().maxOfOrNull { it.id } ?: 0L
-        disparar(pedido)
+    // Maior id de execução existente agora. Tudo que vier depois é desta solicitação.
+    fun ultimoId(): Long = buscarRuns().maxOfOrNull { it.id } ?: 0L
 
-        val inicio = System.currentTimeMillis()
-        while (System.currentTimeMillis() - inicio < TEMPO_MAXIMO_MS) {
-            Thread.sleep(INTERVALO_MS)
-            val run = buscarRuns().firstOrNull { it.id > anterior && it.evento == "workflow_dispatch" } ?: continue
-            if (run.status == "completed") {
-                return if (run.conclusao == "success") {
-                    baixarResposta(run.id) ?: "O agente terminou, mas não publicou resposta."
-                } else {
-                    "O agente falhou (${run.conclusao ?: "sem detalhe"}). Veja o log no GitHub."
-                }
-            }
-        }
-        return "O agente ainda não respondeu. Tente consultar de novo mais tarde."
-    }
-
-    private fun disparar(pedido: String) {
-        val corpo = JSONObject()
-            .put("ref", "main")
-            .put("inputs", JSONObject().put("pedido", pedido))
-            .toString()
+    // modo: "plano" ou "execucao" (ou "resposta"). Em execução, o plano aprovado vai junto.
+    fun disparar(modo: String, pedido: String, plano: String = "") {
+        val inputs = JSONObject()
+            .put("pedido", pedido)
+            .put("modo", modo)
+            .put("plano", plano)
+        val corpo = JSONObject().put("ref", "main").put("inputs", inputs).toString()
         val conexao = abrir("$base/actions/workflows/$workflow/dispatches", "POST")
         conexao.doOutput = true
         conexao.setRequestProperty("Content-Type", "application/json")
@@ -49,27 +41,25 @@ class ClienteAgente(
         if (codigo != 204) throw IllegalStateException("GitHub recusou o envio (HTTP $codigo)")
     }
 
+    // Primeira execução disparada pelo app depois do id informado.
+    fun encontrarRun(depoisDe: Long): Run? =
+        buscarRuns().filter { it.id > depoisDe && it.evento == "workflow_dispatch" }.minByOrNull { it.id }
+
+    fun statusRun(id: Long): Run? = converter(JSONObject(ler(abrir("$base/actions/runs/$id"))))
+
     fun buscarRuns(): List<Run> {
-        val json = JSONObject(ler(abrir("$base/actions/workflows/$workflow/runs?per_page=5")))
+        val json = JSONObject(ler(abrir("$base/actions/workflows/$workflow/runs?per_page=20")))
         val lista = json.getJSONArray("workflow_runs")
-        return (0 until lista.length()).map {
-            val r = lista.getJSONObject(it)
-            Run(
-                id = r.getLong("id"),
-                status = r.getString("status"),
-                conclusao = if (r.isNull("conclusion")) null else r.getString("conclusion"),
-                criadoEm = r.getString("created_at"),
-                evento = r.getString("event"),
-            )
-        }
+        return (0 until lista.length()).map { converter(lista.getJSONObject(it)) }
     }
 
-    private fun baixarResposta(runId: Long): String? {
+    // Lê o texto publicado como artefato cujo nome começa com o prefixo (plano-, execucao- ou resposta-).
+    fun baixarArtefato(runId: Long, prefixo: String): String? {
         val json = JSONObject(ler(abrir("$base/actions/runs/$runId/artifacts")))
         val artefatos = json.getJSONArray("artifacts")
         val alvo = (0 until artefatos.length())
             .map { artefatos.getJSONObject(it) }
-            .firstOrNull { it.getString("name").startsWith("resposta-") } ?: return null
+            .firstOrNull { it.getString("name").startsWith(prefixo) } ?: return null
 
         // O download redireciona para um endereço assinado. Seguimos o redirect sem o token.
         val pedido = abrir(alvo.getString("archive_download_url")).apply { instanceFollowRedirects = false }
@@ -88,6 +78,14 @@ class ClienteAgente(
             zip.disconnect()
         }
     }
+
+    private fun converter(r: JSONObject) = Run(
+        id = r.getLong("id"),
+        status = r.getString("status"),
+        conclusao = if (r.isNull("conclusion")) null else r.getString("conclusion"),
+        criadoEm = r.getString("created_at"),
+        evento = r.getString("event"),
+    )
 
     private fun lerEntrada(zip: ZipInputStream): String? {
         while (true) {
@@ -120,7 +118,5 @@ class ClienteAgente(
 
     private companion object {
         const val TIMEOUT_MS = 15_000
-        const val INTERVALO_MS = 8_000L
-        const val TEMPO_MAXIMO_MS = 5 * 60_000L
     }
 }
