@@ -9,9 +9,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.alexys.app.atualizacao.VerificadorAtualizacao
 import com.alexys.app.seguranca.CofreToken
+import com.alexys.app.ui.atividade.TelaAtividade
 import com.alexys.app.ui.chat.TelaChat
 import com.alexys.app.ui.configuracoes.TelaConfiguracoes
 import com.alexys.app.ui.tema.TemaAlexys
+
+enum class Tela { CHAT, ATIVIDADE, CONFIG }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -19,14 +22,22 @@ class MainActivity : ComponentActivity() {
         setContent {
             TemaAlexys {
                 val cofre = remember { CofreToken(applicationContext) }
-                var emConfiguracoes by remember { mutableStateOf(false) }
+                var tela by remember { mutableStateOf(Tela.CHAT) }
 
-                if (emConfiguracoes) {
-                    TelaConfiguracoes(cofre = cofre, onVoltar = { emConfiguracoes = false })
-                } else {
-                    TelaChat(
+                when (tela) {
+                    Tela.CHAT -> TelaChat(
                         verificador = VerificadorAtualizacao(),
-                        onAbrirConfiguracoes = { emConfiguracoes = true },
+                        cofre = cofre,
+                        onAbrirAtividade = { tela = Tela.ATIVIDADE },
+                        onAbrirConfiguracoes = { tela = Tela.CONFIG },
+                    )
+                    Tela.ATIVIDADE -> TelaAtividade(
+                        token = cofre.ler(),
+                        onVoltar = { tela = Tela.CHAT },
+                    )
+                    Tela.CONFIG -> TelaConfiguracoes(
+                        cofre = cofre,
+                        onVoltar = { tela = Tela.CHAT },
                     )
                 }
             }
