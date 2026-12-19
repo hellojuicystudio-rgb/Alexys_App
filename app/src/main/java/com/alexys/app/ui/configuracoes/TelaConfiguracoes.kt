@@ -38,7 +38,7 @@ import com.alexys.app.ui.tema.LocalCores
 
 // Configurar agente: nome, ferramentas (com o nível de acesso de cada uma) e o token.
 @Composable
-fun TelaConfiguracoes(cofre: CofreToken, onVoltar: () -> Unit) {
+fun TelaConfiguracoes(cofre: CofreToken, onAbrirLocal: () -> Unit, onVoltar: () -> Unit) {
     val cores = LocalCores.current
     val contexto = LocalContext.current
     val preferencias = remember { contexto.getSharedPreferences("preferencias", Context.MODE_PRIVATE) }
@@ -86,6 +86,9 @@ fun TelaConfiguracoes(cofre: CofreToken, onVoltar: () -> Unit) {
         Ferramenta("GitHub · executar tarefas", "Alexys_Agent", "Permitido, com aprovação")
         Ferramenta("Memória", "Alexys_Memoria", "Somente leitura")
         Ferramenta("App", "Alexys_App", "Somente leitura")
+
+        Rotulo("APARELHO")
+        Botao("Modelo e memória local", cores.superficieAlta, cores.texto, onAbrirLocal)
 
         Rotulo("ATUALIZAÇÕES")
         Botao(

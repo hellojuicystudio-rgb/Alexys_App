@@ -62,7 +62,7 @@ data class Mensagem(val texto: String, val doUsuario: Boolean)
 private val frasesAndamento = listOf(
     "Enviando ao GitHub…",
     "Os agentes estão analisando o pedido…",
-    "Ainda trabalhando. Pode continuar usando o app.",
+    "Ainda trabalhando. Você pode abrir o histórico ou as configurações.",
 )
 
 @Composable

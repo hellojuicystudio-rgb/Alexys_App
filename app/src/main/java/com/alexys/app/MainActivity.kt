@@ -16,9 +16,10 @@ import com.alexys.app.ui.atividade.TelaAtividade
 import com.alexys.app.ui.chat.TelaChat
 import com.alexys.app.ui.configuracoes.TelaConfiguracoes
 import com.alexys.app.ui.historico.TelaHistorico
+import com.alexys.app.ui.local.TelaLocal
 import com.alexys.app.ui.tema.TemaAlexys
 
-enum class Tela { CHAT, ATIVIDADE, CONFIG, HISTORICO }
+enum class Tela { CHAT, ATIVIDADE, CONFIG, HISTORICO, LOCAL }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,8 +54,10 @@ class MainActivity : ComponentActivity() {
                     )
                     Tela.CONFIG -> TelaConfiguracoes(
                         cofre = cofre,
+                        onAbrirLocal = { tela = Tela.LOCAL },
                         onVoltar = { tela = Tela.CHAT },
                     )
+                    Tela.LOCAL -> TelaLocal(onVoltar = { tela = Tela.CONFIG })
                     Tela.HISTORICO -> TelaHistorico(
                         repositorio = repositorio,
                         onVoltar = { tela = Tela.CHAT },
