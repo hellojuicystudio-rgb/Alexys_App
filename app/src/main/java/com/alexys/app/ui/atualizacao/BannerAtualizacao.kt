@@ -32,27 +32,29 @@ import com.alexys.app.ui.tema.LocalCores
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Mostra um aviso quando existe uma release mais nova no GitHub.
-// Nada é instalado sozinho: o usuário toca em "Baixar" e confirma a instalação no Android.
+// Mostra as versões mais novas que a instalada. Nada é instalado sozinho:
+// o usuário toca em "Baixar" e confirma a instalação no Android.
+// A preferência "incluir versões de debug" vem das configurações.
 @Composable
 fun BannerAtualizacao(verificador: VerificadorAtualizacao) {
     val cores = LocalCores.current
     val contexto = LocalContext.current
     val versaoInstalada = remember { versaoDoApp(contexto) }
+    val preferencias = remember { contexto.getSharedPreferences("preferencias", Context.MODE_PRIVATE) }
+    val incluirDebug = preferencias.getBoolean("incluir_debug", false)
 
-    var nova by remember { mutableStateOf<VerificadorAtualizacao.Atualizacao?>(null) }
+    var novas by remember { mutableStateOf<List<VerificadorAtualizacao.Atualizacao>>(emptyList()) }
     var dispensada by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        nova = try {
-            withContext(Dispatchers.IO) { verificador.buscarUltima(versaoInstalada) }
+    LaunchedEffect(incluirDebug) {
+        novas = try {
+            withContext(Dispatchers.IO) { verificador.buscarNovas(versaoInstalada, incluirDebug) }
         } catch (_: Exception) {
-            null // sem internet ou GitHub fora: o app segue normal
+            emptyList() // sem internet ou GitHub fora: o app segue normal
         }
     }
 
-    val atualizacao = nova
-    if (atualizacao == null || dispensada) return
+    if (novas.isEmpty() || dispensada) return
 
     Column(
         modifier = Modifier
@@ -64,30 +66,39 @@ fun BannerAtualizacao(verificador: VerificadorAtualizacao) {
         verticalArrangement = Arrangement.spacedBy(Espacos.pequeno),
     ) {
         BasicText(
-            text = "Nova versão ${atualizacao.versao} disponível",
+            text = "Versões disponíveis",
             style = TextStyle(color = cores.texto, fontSize = 15.sp, fontWeight = FontWeight.Medium),
         )
         BasicText(
-            text = "Você tinha $versaoInstalada. Baixe e confirme a instalação.",
+            text = "Você tem $versaoInstalada.",
             style = TextStyle(color = cores.textoSecundario, fontSize = 13.sp),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(Espacos.medio), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(
-                text = "Baixar",
-                style = TextStyle(color = cores.textoSobreDestaque, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                modifier = Modifier
-                    .background(cores.destaque, RoundedCornerShape(20.dp))
-                    .clickable { abrirNoNavegador(contexto, atualizacao.urlApk) }
-                    .padding(horizontal = Espacos.medio, vertical = Espacos.pequeno),
-            )
-            BasicText(
-                text = "Depois",
-                style = TextStyle(color = cores.textoSecundario, fontSize = 14.sp),
-                modifier = Modifier
-                    .clickable { dispensada = true }
-                    .padding(Espacos.pequeno),
-            )
+        novas.forEach { versao ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Espacos.medio),
+            ) {
+                BasicText(
+                    text = if (versao.debug) "${versao.versao} (debug)" else versao.versao,
+                    style = TextStyle(color = cores.texto, fontSize = 14.sp),
+                    modifier = Modifier.weight(1f),
+                )
+                BasicText(
+                    text = "Baixar",
+                    style = TextStyle(color = cores.textoSobreDestaque, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier
+                        .background(cores.destaque, RoundedCornerShape(20.dp))
+                        .clickable { abrirNoNavegador(contexto, versao.urlApk) }
+                        .padding(horizontal = Espacos.medio, vertical = Espacos.pequeno),
+                )
+            }
         }
+        BasicText(
+            text = "Depois",
+            style = TextStyle(color = cores.textoSecundario, fontSize = 14.sp),
+            modifier = Modifier.clickable { dispensada = true }.padding(Espacos.pequeno),
+        )
     }
 }
 

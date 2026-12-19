@@ -47,6 +47,7 @@ fun TelaConfiguracoes(cofre: CofreToken, onVoltar: () -> Unit) {
     var novoToken by remember { mutableStateOf("") }
     var mascara by remember { mutableStateOf(cofre.mascarar()) }
     var mensagem by remember { mutableStateOf<String?>(null) }
+    var incluirDebug by remember { mutableStateOf(preferencias.getBoolean("incluir_debug", false)) }
 
     Column(
         modifier = Modifier
@@ -85,6 +86,17 @@ fun TelaConfiguracoes(cofre: CofreToken, onVoltar: () -> Unit) {
         Ferramenta("GitHub · executar tarefas", "Alexys_Agent", "Permitido, com aprovação")
         Ferramenta("Memória", "Alexys_Memoria", "Somente leitura")
         Ferramenta("App", "Alexys_App", "Somente leitura")
+
+        Rotulo("ATUALIZAÇÕES")
+        Botao(
+            if (incluirDebug) "Versões de debug: ligadas" else "Versões de debug: desligadas",
+            cores.superficieAlta,
+            cores.texto,
+        ) {
+            incluirDebug = !incluirDebug
+            preferencias.edit().putBoolean("incluir_debug", incluirDebug).apply()
+            mensagem = if (incluirDebug) "Vou mostrar versões de debug." else "Versões de debug ocultas."
+        }
 
         Rotulo("TOKEN DO GITHUB")
         BasicText(
