@@ -15,7 +15,7 @@ class ClienteAgente(
     private val base = "https://api.github.com/repos/$repositorio"
     private val workflow = "run-task.yml"
 
-    data class Run(val id: Long, val status: String, val conclusao: String?, val criadoEm: String)
+    data class Run(val id: Long, val status: String, val conclusao: String?, val criadoEm: String, val evento: String)
 
     fun enviarEAguardar(pedido: String): String {
         val anterior = buscarRuns().maxOfOrNull { it.id } ?: 0L
@@ -24,7 +24,7 @@ class ClienteAgente(
         val inicio = System.currentTimeMillis()
         while (System.currentTimeMillis() - inicio < TEMPO_MAXIMO_MS) {
             Thread.sleep(INTERVALO_MS)
-            val run = buscarRuns().firstOrNull { it.id > anterior } ?: continue
+            val run = buscarRuns().firstOrNull { it.id > anterior && it.evento == "workflow_dispatch" } ?: continue
             if (run.status == "completed") {
                 return if (run.conclusao == "success") {
                     baixarResposta(run.id) ?: "O agente terminou, mas não publicou resposta."
@@ -60,6 +60,7 @@ class ClienteAgente(
                 status = r.getString("status"),
                 conclusao = if (r.isNull("conclusion")) null else r.getString("conclusion"),
                 criadoEm = r.getString("created_at"),
+                evento = r.getString("event"),
             )
         }
     }

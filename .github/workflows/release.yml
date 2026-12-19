@@ -26,6 +26,16 @@ jobs:
         id: versao
         run: echo "nome=$(python3 -c 'import json;print(json.load(open("version.json"))["versionName"])')" >> "$GITHUB_OUTPUT"
 
+      - name: Falhar se a versão já foi publicada
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ steps.versao.outputs.nome }}
+        run: |
+          if gh release view "v$VERSAO" >/dev/null 2>&1; then
+            echo "A release v$VERSAO já existe. Aumente versionName/versionCode em app/build.gradle.kts e version.json."
+            exit 1
+          fi
+
       - name: Compilar APK de debug
         run: gradle :app:assembleDebug --no-daemon
 

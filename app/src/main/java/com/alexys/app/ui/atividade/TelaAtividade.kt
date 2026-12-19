@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alexys.app.agente.ClienteAgente
+import com.alexys.app.seguranca.CofreToken
 import com.alexys.app.ui.tema.Espacos
 import com.alexys.app.ui.tema.LocalCores
 import kotlinx.coroutines.Dispatchers
@@ -44,20 +45,20 @@ import java.time.Instant
 
 // Linha do tempo das execuções do agente, lida da API do GitHub. Só leitura.
 @Composable
-fun TelaAtividade(token: String?, onVoltar: () -> Unit) {
+fun TelaAtividade(cofre: CofreToken, onVoltar: () -> Unit) {
     val cores = LocalCores.current
     var execucoes by remember { mutableStateOf<List<ClienteAgente.Run>?>(null) }
     var erro by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(token) {
-        if (token == null) {
-            erro = "Configure o token em Config para ver a atividade."
-        } else {
-            try {
-                execucoes = withContext(Dispatchers.IO) { ClienteAgente(token).buscarRuns() }
-            } catch (e: Exception) {
-                erro = "Não consegui carregar a atividade: ${e.message}"
+    LaunchedEffect(Unit) {
+        try {
+            val lista = withContext(Dispatchers.IO) {
+                val token = cofre.ler() ?: return@withContext null
+                ClienteAgente(token).buscarRuns()
             }
+            if (lista == null) erro = "Configure o token em Config para ver a atividade." else execucoes = lista
+        } catch (e: Exception) {
+            erro = "Não consegui carregar a atividade: ${e.message}"
         }
     }
 

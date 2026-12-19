@@ -25,6 +25,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,8 +62,8 @@ fun TelaChat(
 ) {
     val cores = LocalCores.current
     val escopo = rememberCoroutineScope()
-    val mensagens = remember { mutableStateListOf<Mensagem>() }
-    var rascunho by remember { mutableStateOf("") }
+    val mensagens = rememberSaveable(saver = mensagensSaver) { mutableStateListOf<Mensagem>() }
+    var rascunho by rememberSaveable { mutableStateOf("") }
     var pendente by remember { mutableStateOf<String?>(null) }
     var ocupado by remember { mutableStateOf(false) }
     val avisos = remember { mutableStateListOf<Aviso>() }
@@ -169,3 +173,12 @@ private fun Bolha(mensagem: Mensagem) {
         }
     }
 }
+
+// Salva a conversa como lista plana de strings: texto, depois "1" (usuário) ou "0" (agente).
+private val mensagensSaver = Saver<SnapshotStateList<Mensagem>, Any>(
+    save = { lista -> ArrayList(lista.flatMap { listOf(it.texto, if (it.doUsuario) "1" else "0") }) },
+    restore = { salvo ->
+        @Suppress("UNCHECKED_CAST")
+        (salvo as List<String>).chunked(2).map { Mensagem(it[0], it[1] == "1") }.toMutableStateList()
+    },
+)

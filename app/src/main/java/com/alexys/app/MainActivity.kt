@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
                         onAbrirConfiguracoes = { tela = Tela.CONFIG },
                     )
                     Tela.ATIVIDADE -> TelaAtividade(
-                        token = cofre.ler(),
+                        cofre = cofre,
                         onVoltar = { tela = Tela.CHAT },
                     )
                     Tela.CONFIG -> TelaConfiguracoes(
