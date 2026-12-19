@@ -33,6 +33,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alexys.app.agente.ClienteAgente
+import com.alexys.app.historico.Conversa
+import com.alexys.app.historico.RepositorioConversas
+import com.alexys.app.historico.tituloDe
 import com.alexys.app.atualizacao.VerificadorAtualizacao
 import com.alexys.app.seguranca.CofreToken
 import com.alexys.app.ui.atualizacao.BannerAtualizacao
@@ -52,12 +55,19 @@ data class Mensagem(val texto: String, val doUsuario: Boolean)
 fun TelaChat(
     verificador: VerificadorAtualizacao,
     cofre: CofreToken,
+    conversaInicial: Conversa?,
+    onConversaMudou: (Conversa) -> Unit,
+    onNovaConversa: () -> Unit,
+    onAbrirHistorico: () -> Unit,
     onAbrirAtividade: () -> Unit,
     onAbrirConfiguracoes: () -> Unit,
 ) {
     val cores = LocalCores.current
     val escopo = rememberCoroutineScope()
-    val mensagens = rememberSaveable(saver = mensagensSaver) { mutableStateListOf<Mensagem>() }
+    val idConversa = remember { conversaInicial?.id ?: RepositorioConversas.novoId() }
+    val mensagens = rememberSaveable(saver = mensagensSaver) {
+        mutableStateListOf<Mensagem>().apply { conversaInicial?.let { addAll(it.mensagens) } }
+    }
     var rascunho by rememberSaveable { mutableStateOf("") }
     var pendente by remember { mutableStateOf<String?>(null) }
     var ocupado by remember { mutableStateOf(false) }
@@ -74,6 +84,16 @@ fun TelaChat(
                     text = "Alexys",
                     style = TextStyle(color = cores.texto, fontSize = 17.sp, fontWeight = FontWeight.Medium),
                     modifier = Modifier.weight(1f),
+                )
+                BasicText(
+                    text = "Nova",
+                    style = TextStyle(color = cores.textoSecundario, fontSize = 14.sp),
+                    modifier = Modifier.clickable(onClick = onNovaConversa).padding(Espacos.pequeno),
+                )
+                BasicText(
+                    text = "Histórico",
+                    style = TextStyle(color = cores.textoSecundario, fontSize = 14.sp),
+                    modifier = Modifier.clickable(onClick = onAbrirHistorico).padding(Espacos.pequeno),
                 )
                 BasicText(
                     text = "Atividade",
@@ -115,6 +135,10 @@ fun TelaChat(
             )
         }
 
+        fun salvarConversa() = onConversaMudou(
+            Conversa(idConversa, tituloDe(mensagens), System.currentTimeMillis(), mensagens.toList())
+        )
+
         pendente?.let { texto ->
             ModalAprovacao(
                 texto = texto,
@@ -123,6 +147,7 @@ fun TelaChat(
                     pendente = null
                     rascunho = ""
                     mensagens.add(Mensagem(texto, doUsuario = true))
+                    salvarConversa()
                     val token = cofre.ler()
                     if (token == null) {
                         proximoAviso++
@@ -136,6 +161,7 @@ fun TelaChat(
                                 "Não consegui falar com o agente: ${e.message}"
                             }
                             mensagens.add(Mensagem(resposta, doUsuario = false))
+                            salvarConversa()
                             ocupado = false
                         }
                     }
