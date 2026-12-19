@@ -85,9 +85,23 @@ fun avancar(cliente: ClienteAgente, p: Projeto): Projeto {
             estado = EstadoProjeto.FALHOU,
             erro = "A execução terminou, mas não publicou o resultado.",
         )
-    return if (p.estado == EstadoProjeto.PLANEJANDO) {
-        p.copy(runId = id, estado = EstadoProjeto.AGUARDANDO_APROVACAO, texto = texto)
-    } else {
-        p.copy(runId = id, estado = EstadoProjeto.CONCLUIDO, texto = texto)
+    if (p.estado == EstadoProjeto.EXECUTANDO) {
+        return p.copy(runId = id, estado = EstadoProjeto.CONCLUIDO, texto = texto)
     }
+    // Plano: a primeira linha diz se é conversa (resposta direta) ou projeto (pede aprovação).
+    val (tipo, corpo) = separarTipo(texto)
+    return if (tipo == "conversa") {
+        p.copy(runId = id, estado = EstadoProjeto.CONCLUIDO, texto = corpo)
+    } else {
+        p.copy(runId = id, estado = EstadoProjeto.AGUARDANDO_APROVACAO, texto = corpo)
+    }
+}
+
+// "TIPO: conversa\n..." -> ("conversa", "..."). Sem a linha, assume projeto.
+fun separarTipo(texto: String): Pair<String, String> {
+    val linhas = texto.trimStart().lines()
+    val primeira = linhas.firstOrNull()?.trim().orEmpty()
+    if (!primeira.lowercase().startsWith("tipo:")) return "projeto" to texto
+    val tipo = primeira.substringAfter(":").trim().lowercase()
+    return tipo to linhas.drop(1).joinToString("\n").trim()
 }
