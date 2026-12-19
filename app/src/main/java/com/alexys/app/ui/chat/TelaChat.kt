@@ -24,74 +24,125 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alexys.app.agente.ClienteAgente
 import com.alexys.app.atualizacao.VerificadorAtualizacao
+import com.alexys.app.seguranca.CofreToken
 import com.alexys.app.ui.atualizacao.BannerAtualizacao
+import com.alexys.app.ui.componentes.Aviso
+import com.alexys.app.ui.componentes.CampoEntrada
+import com.alexys.app.ui.componentes.PilhaAvisos
+import com.alexys.app.ui.componentes.PontinhosCarregando
 import com.alexys.app.ui.tema.Espacos
 import com.alexys.app.ui.tema.LocalCores
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class Mensagem(val texto: String, val doUsuario: Boolean)
 
 @Composable
-fun TelaChat(verificador: VerificadorAtualizacao, onAbrirConfiguracoes: () -> Unit) {
+fun TelaChat(
+    verificador: VerificadorAtualizacao,
+    cofre: CofreToken,
+    onAbrirAtividade: () -> Unit,
+    onAbrirConfiguracoes: () -> Unit,
+) {
     val cores = LocalCores.current
+    val escopo = rememberCoroutineScope()
     val mensagens = remember { mutableStateListOf<Mensagem>() }
     var rascunho by remember { mutableStateOf("") }
+    var pendente by remember { mutableStateOf<String?>(null) }
+    var ocupado by remember { mutableStateOf(false) }
+    val avisos = remember { mutableStateListOf<Aviso>() }
+    var proximoAviso by remember { mutableStateOf(0L) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(cores.fundo)
-            .safeDrawingPadding(),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(Espacos.medio),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicText(
-                text = "Alexys",
-                style = TextStyle(color = cores.texto, fontSize = 17.sp, fontWeight = FontWeight.Medium),
-                modifier = Modifier.weight(1f),
-            )
-            BasicText(
-                text = "Config",
-                style = TextStyle(color = cores.textoSecundario, fontSize = 14.sp),
-                modifier = Modifier.clickable(onClick = onAbrirConfiguracoes).padding(Espacos.pequeno),
-            )
-        }
+    Box(modifier = Modifier.fillMaxSize().background(cores.fundo)) {
+        Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(Espacos.medio),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(
+                    text = "Alexys",
+                    style = TextStyle(color = cores.texto, fontSize = 17.sp, fontWeight = FontWeight.Medium),
+                    modifier = Modifier.weight(1f),
+                )
+                BasicText(
+                    text = "Atividade",
+                    style = TextStyle(color = cores.textoSecundario, fontSize = 14.sp),
+                    modifier = Modifier.clickable(onClick = onAbrirAtividade).padding(Espacos.pequeno),
+                )
+                BasicText(
+                    text = "Config",
+                    style = TextStyle(color = cores.textoSecundario, fontSize = 14.sp),
+                    modifier = Modifier.clickable(onClick = onAbrirConfiguracoes).padding(Espacos.pequeno),
+                )
+            }
 
-        BannerAtualizacao(verificador = verificador)
+            BannerAtualizacao(verificador = verificador)
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .padding(horizontal = Espacos.medio),
-            verticalArrangement = Arrangement.spacedBy(Espacos.pequeno),
-        ) {
-            items(mensagens) { Bolha(it) }
-        }
-
-        BarraEntrada(
-            valor = rascunho,
-            onValorMudou = { rascunho = it },
-            onEnviar = {
-                val texto = rascunho.trim()
-                if (texto.isNotEmpty()) {
-                    mensagens.add(Mensagem(texto, doUsuario = true))
-                    rascunho = ""
-                    // TODO: rotear com src/roteador (local ou delegar ao agente)
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = Espacos.medio),
+                verticalArrangement = Arrangement.spacedBy(Espacos.pequeno),
+            ) {
+                items(mensagens) { Bolha(it) }
+                if (ocupado) {
+                    item { PontinhosCarregando(cor = cores.textoSecundario) }
                 }
-            },
-        )
+            }
+
+            PilhaAvisos(
+                avisos = avisos.toList(),
+                onDispensar = { id -> avisos.removeAll { it.id == id } },
+            )
+
+            CampoEntrada(
+                valor = rascunho,
+                onValorMudou = { rascunho = it },
+                ocupado = ocupado,
+                onEnviar = {
+                    val texto = rascunho.trim()
+                    if (texto.isNotEmpty() && !ocupado) pendente = texto
+                },
+            )
+        }
+
+        pendente?.let { texto ->
+            ModalAprovacao(
+                texto = texto,
+                onCancelar = { pendente = null },
+                onAprovar = {
+                    pendente = null
+                    rascunho = ""
+                    mensagens.add(Mensagem(texto, doUsuario = true))
+                    val token = cofre.ler()
+                    if (token == null) {
+                        proximoAviso++
+                        avisos.add(Aviso(proximoAviso, "Configure o token em Config antes de enviar."))
+                    } else {
+                        ocupado = true
+                        escopo.launch {
+                            val resposta = try {
+                                withContext(Dispatchers.IO) { ClienteAgente(token).enviarEAguardar(texto) }
+                            } catch (e: Exception) {
+                                "Não consegui falar com o agente: ${e.message}"
+                            }
+                            mensagens.add(Mensagem(resposta, doUsuario = false))
+                            ocupado = false
+                        }
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -114,54 +165,6 @@ private fun Bolha(mensagem: Mensagem) {
             BasicText(
                 text = mensagem.texto,
                 style = TextStyle(color = cores.texto, fontSize = 15.sp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun BarraEntrada(
-    valor: String,
-    onValorMudou: (String) -> Unit,
-    onEnviar: () -> Unit,
-) {
-    val cores = LocalCores.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(Espacos.medio)
-            .background(cores.superficie, RoundedCornerShape(Espacos.raioCampo))
-            .border(1.dp, cores.borda, RoundedCornerShape(Espacos.raioCampo))
-            .padding(horizontal = Espacos.medio, vertical = Espacos.pequeno),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BasicTextField(
-            value = valor,
-            onValueChange = onValorMudou,
-            textStyle = TextStyle(color = cores.texto, fontSize = 15.sp),
-            cursorBrush = SolidColor(cores.texto),
-            modifier = Modifier.weight(1f).padding(vertical = Espacos.pequeno),
-            decorationBox = { interno ->
-                if (valor.isEmpty()) {
-                    BasicText(
-                        text = "Pergunte qualquer coisa…",
-                        style = TextStyle(color = cores.textoSecundario, fontSize = 15.sp),
-                    )
-                }
-                interno()
-            },
-        )
-        Box(
-            modifier = Modifier
-                .height(40.dp)
-                .background(cores.destaque, CircleShape)
-                .clickable(onClick = onEnviar)
-                .padding(horizontal = Espacos.medio),
-            contentAlignment = Alignment.Center,
-        ) {
-            BasicText(
-                text = "Enviar",
-                style = TextStyle(color = cores.textoSobreDestaque, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
             )
         }
     }
